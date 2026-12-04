@@ -3,6 +3,7 @@
 import os
 import shutil
 import tarfile
+import urllib.request
 from pathlib import Path
 from loguru import logger
 from filelock import FileLock
@@ -10,7 +11,6 @@ from typing import Optional, Generator
 from dataclasses import dataclass, field
 
 from ..utils import (
-    execute,
     url_exists,
     report_critical_failure,
 )
@@ -57,19 +57,25 @@ class Cache:
                 return cache_path
 
             elif not DISABLE_REMOTE_CACHE:
-                url = os.path.join(REMOTE_CACHE_URL, f"{dirname}.tar.gz")
+                url = f"{REMOTE_CACHE_URL.rstrip('/')}/{dirname.as_posix()}.tar.gz"
                 if not url_exists(url):
                     return None
                 logger.info(
                     f"Downloading the traced repo from the remote cache. Set the environment variable `DISABLE_REMOTE_CACHE` if you want to trace the repo locally."
                 )
-                execute(f"wget {url} -O {dirpath}.tar.gz")
+                archive_path = Path(f"{dirpath}.tar.gz")
+                archive_path.parent.mkdir(parents=True, exist_ok=True)
+                with (
+                    urllib.request.urlopen(url) as resp,
+                    archive_path.open("wb") as dst,
+                ):
+                    shutil.copyfileobj(resp, dst)
 
                 with report_critical_failure(_CACHE_CORRPUTION_MSG):
-                    with tarfile.open(f"{dirpath}.tar.gz") as tar:
+                    with tarfile.open(archive_path) as tar:
                         tar.extractall(self.cache_dir)
-                    os.remove(f"{dirpath}.tar.gz")
-                    assert (cache_path).exists()
+                    archive_path.unlink()
+                    assert cache_path.exists()
 
                 return cache_path
 

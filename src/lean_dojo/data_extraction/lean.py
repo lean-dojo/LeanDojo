@@ -285,7 +285,7 @@ class LeanFile:
         assert not self.path.is_absolute(), f"Path must be a relative path: {self.path}"
 
         code = []
-        endwith_newline = None
+        endwith_newline = False
         num_bytes = []
 
         for line in self.abs_path.open("rb"):
@@ -370,9 +370,20 @@ class LeanFile:
 
         raise ValueError(f"Invalid byte index {byte_idx} in {self.path}.")
 
+    def _is_eof_sentinel(self, line_nb: int, column_nb: int) -> bool:
+        """Check whether (line_nb, column_nb) points right after EOF."""
+        return column_nb == 1 and (
+            (self.is_empty() and line_nb == 1)
+            or (self.endwith_newline and line_nb == self.num_lines + 1)
+        )
+
     def offset(self, pos: Pos, delta: int) -> Pos:
         """Off set a position by a given number."""
         line_nb, column_nb = pos
+        if self._is_eof_sentinel(line_nb, column_nb):
+            if delta == 0:
+                return pos
+            raise ValueError(f"Invalid offset {delta} in {self.path}: {pos}.")
         num_columns = len(self.get_line(line_nb)) - column_nb + 1
         if delta <= num_columns:
             return Pos(line_nb, column_nb + delta)
@@ -412,19 +423,29 @@ class LeanFile:
         else:
             start_line, start_column = key.start
         if key.stop is None:
-            end_line = self.num_lines
-            end_column = 1 + len(self.get_line(end_line))
+            if self.is_empty():
+                end_line = end_column = 1
+            else:
+                end_line = self.num_lines
+                end_column = 1 + len(self.get_line(end_line))
         else:
             end_line, end_column = key.stop
         if start_line == end_line:
             assert start_column <= end_column
+            if start_column == end_column and self._is_eof_sentinel(
+                start_line, start_column
+            ):
+                return ""
             return self.get_line(start_line)[start_column - 1 : end_column - 1]
         else:
             assert start_line < end_line
             code_slice = [self.code[start_line - 1][start_column - 1 :]]
             for line_nb in range(start_line + 1, end_line):
                 code_slice.append(self.get_line(line_nb))
-            code_slice.append(self.get_line(end_line)[: end_column - 1])
+            if self._is_eof_sentinel(end_line, end_column):
+                code_slice.append("")
+            else:
+                code_slice.append(self.get_line(end_line)[: end_column - 1])
             return "\n".join(code_slice)
 
 
