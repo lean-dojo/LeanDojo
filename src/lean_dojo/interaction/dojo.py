@@ -1,6 +1,7 @@
 import re
 import os
 import json
+import signal
 import time
 import psutil
 import pexpect
@@ -105,6 +106,14 @@ _SORRY_WARNING_REGEX = re.compile(
 )
 
 
+def _remove_lakefile_olean(repo_dir: Path) -> None:
+    """Remove stale `lakefile.olean` artifacts inside `repo_dir`."""
+    for rel_path in ("lakefile.olean", ".lake/lakefile.olean"):
+        olean_path = repo_dir / rel_path
+        if olean_path.exists():
+            olean_path.unlink()
+
+
 def check_proof(thm: Theorem, proof: str) -> bool:
     """Check if a proof is correct.
 
@@ -166,12 +175,8 @@ def check_proof(thm: Theorem, proof: str) -> bool:
     modified_file.write(modified_code)
     modified_file.flush()
 
-    if os.path.exists("lakefile.olean"):
-        os.remove("lakefile.olean")
-    if os.path.exists(".lake/lakefile.olean"):
-        os.remove(".lake/lakefile.olean")
-
     # Run the modified file.
+    _remove_lakefile_olean(traced_repo_path)
     with working_directory(traced_repo_path):
         memory_limit = 1024 * int(TACTIC_MEMORY_LIMIT[:-1])
         modified_path = Path(modified_file.name).relative_to(traced_repo_path)
@@ -259,6 +264,7 @@ class Dojo:
         self._modify_file(traced_file)
 
         # Run the modified file.
+        _remove_lakefile_olean(traced_repo_path)
         with working_directory(traced_repo_path):
             memory_limit = 1024 * int(TACTIC_MEMORY_LIMIT[:-1])
             modified_path = Path(self.modified_file.name).relative_to(traced_repo_path)
@@ -361,11 +367,6 @@ class Dojo:
             )
         self.modified_file.write(modified_code)
         self.modified_file.flush()
-
-        if os.path.exists("lakefile.olean"):
-            os.remove("lakefile.olean")
-        if os.path.exists(".lake/lakefile.olean"):
-            os.remove(".lake/lakefile.olean")
 
     def _get_modified_proof(self, traced_file: TracedFile) -> str:
         # Modify the proof and set up the `repl` tactic.
@@ -478,7 +479,11 @@ class Dojo:
         if self.proc.isalive():
             return
         exit_code = self.proc.exitstatus
-        assert exit_code is not None
+        sig = self.proc.signalstatus
+        if exit_code is None:
+            if sig == getattr(signal, "SIGKILL", 9):
+                raise DojoCrashError("OOM")
+            raise DojoCrashError(f"Terminated by signal: {sig}")
         if exit_code == 137:
             raise DojoCrashError("OOM")
         else:
