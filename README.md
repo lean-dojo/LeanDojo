@@ -1,48 +1,74 @@
-# LeanDojo-v2
+# LeanDojo: Machine Learning for Theorem Proving in Lean
 
-LeanDojo-v2 is an end-to-end framework for training, evaluating, and deploying AI-assisted theorem provers for Lean 4. It combines repository tracing, lifelong dataset management, retrieval-augmented agents, Hugging Face fine-tuning, and external inference APIs into one toolkit.
+[![Project page](https://img.shields.io/badge/project-leandojo.org-blue)](https://leandojo.org/leandojo.html)
+[![PyPI version](https://img.shields.io/pypi/v/lean-dojo-v2.svg?color=green)](https://pypi.org/project/lean-dojo-v2/)
+[![LeanDojo-v2 arXiv](https://img.shields.io/badge/LeanDojo--v2_arXiv-2611.09048-b31b1b)](https://arxiv.org/abs/2611.09048)
+[![LeanDojo arXiv](https://img.shields.io/badge/LeanDojo_arXiv-2306.15626-b31b1b)](https://arxiv.org/abs/2306.15626)
 
+![LeanDojo-v2 workflow for data collection, training, and theorem proving](https://raw.githubusercontent.com/lean-dojo/LeanDojo-v2/main/assets/dojov2.png)
+
+![Original LeanDojo proof tree, data extraction, and retrieval-augmented proof generation with ReProver](https://leandojo.org/images/LeanDojo.jpg)
+
+LeanDojo is an end-to-end framework for training, evaluating, and deploying AI-assisted theorem provers for Lean 4. It combines repository tracing, lifelong dataset management, retrieval-augmented agents, Hugging Face fine-tuning, and external inference APIs into one toolkit.
+
+## Overview
+
+#### Repository Tracing
+
+LeanDojo traces local and GitHub repositories to extract theorem statements, proof states, tactics, and premises for training.
+
+#### Lifelong Dataset Management
+
+The database tracks theorems and unfinished proofs across repositories. LeanAgent can order repositories by difficulty to build a training curriculum.
+
+#### Multiple Agent Types
+
+**HFAgent** runs Hugging Face models locally. **ExternalAgent** calls hosted models through the Hugging Face Inference API. **LeanAgent** retrieves relevant premises and learns across repositories.
+
+#### Flexible Training Options
+
+**SFTTrainer** supports supervised fine-tuning with LoRA. **GRPOTrainer** uses Group Relative Policy Optimization for reinforcement learning. **RetrievalTrainer** trains a dense retriever to select relevant premises.
+
+#### Proof Methods
+
+**Whole-proof generation** produces a complete proof in one pass. **Proof search** tries one tactic at a time and uses Pantograph to inspect the resulting goals in Lean.
+
+#### LeanProgress Integration
+
+LeanProgress estimates how many proof steps would remain after each proposed tactic. The inference server can use these estimates to score tactics, favoring shorter paths to a proof.
+
+You can [trace repositories](#tracing-and-dataset-generation) independently or build a custom agent by pairing a [trainer](#trainers) with a compatible [prover](#proving-theorems).
+
+## Papers
+
+**[LeanDojo-v2: A Comprehensive Library for AI-Assisted Theorem Proving in Lean](https://arxiv.org/abs/2611.09048)**<br>
+Ryan Hsiang¹, William Adkisson², Robert Joseph George³, Anima Anandkumar³<br>
+¹National Taiwan University · ²Washington University in St. Louis · ³California Institute of Technology<br>
+*NeurIPS 2025 Workshop on Mathematical Reasoning and AI* · [arXiv](https://arxiv.org/abs/2611.09048)
+
+**[LeanDojo: Theorem Proving with Retrieval-Augmented Language Models](https://arxiv.org/abs/2306.15626)**<br>
+Kaiyu Yang¹, Aidan M. Swope², Alex Gu³, Rahul Chalamala¹, Peiyang Song⁴, Shixing Yu⁵, Saad Godil², Ryan Prenger², Anima Anandkumar<sup>1,2</sup><br>
+¹Caltech · ²NVIDIA · ³MIT · ⁴UC Santa Barbara · ⁵UT Austin<br>
+*NeurIPS 2023 (Oral)* · [arXiv](https://arxiv.org/abs/2306.15626) · [Docs](https://leandojo.readthedocs.io/en/latest/index.html) · [Models](https://github.com/lean-dojo/ReProver) · [Lean 3 dataset](https://zenodo.org/doi/10.5281/zenodo.8016385) · [Lean 4 dataset](https://zenodo.org/doi/10.5281/zenodo.8040109)
 
 ## Table of Contents
 
 1. [Overview](#overview)
-2. [Key Features](#key-features)
+2. [Papers](#papers)
 3. [Repository Layout](#repository-layout)
 4. [Requirements](#requirements)
 5. [Installation](#installation)
 6. [Environment Setup](#environment-setup)
 7. [Quick Start](#quick-start)
-8. [Working with Agents and Trainers](#working-with-agents-and-trainers)
-9. [Tracing and Dataset Generation](#tracing-and-dataset-generation)
+8. [Tracing and Dataset Generation](#tracing-and-dataset-generation)
+9. [Working with Agents and Trainers](#working-with-agents-and-trainers)
 10. [LeanProgress Step-Prediction](#leanprogress-step-prediction)
 11. [Proving Theorems](#proving-theorems)
 12. [Testing](#testing)
 13. [Troubleshooting & Tips](#troubleshooting--tips)
 14. [Contributing](#contributing)
-15. [License](#license)
-
-
-## Overview
-
-LeanDojo-v2 extends the original LeanDojo stack with the LeanAgent lifelong learning pipeline. It automates the entire loop of:
-
-1. Cloning Lean repositories (GitHub or local) and tracing them with Lean instrumentation.
-2. Storing structured theorem information in a dynamic database.
-3. Training agent policies with supervised fine-tuning (SFT), GRPO-style RL, or retrieval objectives.
-4. Driving Pantograph-based provers to fill in sorrys or verify solutions.
-5. Using HuggingFace API for large model inference.
-
-The codebase is modular: you can reuse the tracing pipeline without the agents, swap in custom trainers, or stand up your own inference service via the external API layer.
-
-
-## Key Features
-
-- **Unified Agent Abstractions**: `BaseAgent` orchestrates repository setup, training, and proving. Concrete implementations (`HFAgent`, `LeanAgent`, and `ExternalAgent`) tailor the workflow to Hugging Face models, retrieval-based provers, or REST-backed models.
-- **Powerful Trainers**: `SFTTrainer`, `GRPOTrainer`, and `RetrievalTrainer` cover LoRA-enabled supervised fine-tuning, group-relative policy optimization, and retriever-only curriculum learning.
-- **Multi-Modal Provers**: `HFProver`, `RetrievalProver`, and `ExternalProver` run on top of Pantograph’s Lean RPC server to search for tactics, generate whole proofs, or delegate to custom models.
-- **Lean Tracing Pipeline**: `lean_dojo` includes the Lean 4 instrumentation (`ExtractData.lean`) and Python utilities to trace commits, normalize ASTs, and cache proof states.
-- **Dynamic Repository Database**: `database` tracks repositories, theorems, curriculum difficulty, and sorry status, enabling lifelong training schedules.
-- **External API**: The `external_api` folder exposes HTTP endpoints (FastAPI + uvicorn) and Lean frontend snippets so you can query LLMs from Lean editors.
+15. [Citation](#citation)
+16. [License](#license)
 
 
 ## Repository Layout
@@ -281,7 +307,7 @@ Each agent inherits `BaseAgent`, so you can implement your own by overriding `_g
 
 ## Proving Theorems
 
-LeanDojo-v2 provides three prover implementations, each for different use cases:
+LeanDojo provides three prover implementations, each for different use cases:
 
 ### `HFProver`
 
@@ -297,7 +323,7 @@ Used directly with LeanAgent.
 
 ### Proof Methods
 
-LeanDojo-v2 supports two methods for theorem proving:
+LeanDojo supports two methods for theorem proving:
 
 - **Whole-proof generation**: generate complete proof in one forward pass of the prover.
 
@@ -351,6 +377,33 @@ Issues and pull requests are welcome! Please:
 2. Run formatters (`black`, `isort`) and `pytest` before submitting.
 3. Mention if your change touches Lean tracing files so reviewers can re-generate artifacts.
 
+## Citation
+
+If you use LeanDojo in your research, please cite the relevant papers.
+
+```bibtex
+@inproceedings{hsiang2025leandojov2,
+  title     = {{LeanDojo-v2}: A Comprehensive Library for {AI}-Assisted Theorem Proving in {Lean}},
+  author    = {Hsiang, Ryan and Adkisson, William and George, Robert Joseph and Anandkumar, Anima},
+  booktitle = {5th Workshop on Mathematical Reasoning and AI at NeurIPS},
+  year      = {2025},
+  url       = {https://arxiv.org/abs/2611.09048}
+}
+
+@inproceedings{yang2023leandojo,
+  title     = {{LeanDojo}: Theorem Proving with Retrieval-Augmented Language Models},
+  author    = {Yang, Kaiyu and Swope, Aidan and Gu, Alex and Chalamala, Rahul and
+               Song, Peiyang and Yu, Shixing and Godil, Saad and Prenger, Ryan J and
+               Anandkumar, Animashree},
+  booktitle = {Advances in Neural Information Processing Systems},
+  volume    = {36},
+  pages     = {21573--21612},
+  year      = {2023},
+  doi       = {10.52202/075280-0944},
+  url       = {https://arxiv.org/abs/2306.15626}
+}
+```
+
 ## License
 
-LeanDojo-v2 is released under the MIT License. See `LICENSE` for details.
+LeanDojo is released under the MIT License. See `LICENSE` for details.
