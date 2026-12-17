@@ -10,6 +10,7 @@ jobs:
   build-release:
     runs-on: ${{ matrix.os }}
     strategy:
+      fail-fast: false
       matrix:
         os: [macos-latest, ubuntu-latest, windows-latest]
     name: BuildRelease
@@ -19,7 +20,20 @@ jobs:
         with:
           fetch-depth: 0
       - name: Set up elan
+        if: runner.os != 'Windows'
         run: curl https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh -sSf | sh -s -- -y
+      # elan-init.sh and elan-init.ps1 both unpack the installer with PowerShell's
+      # Expand-Archive, which fails on the current Windows runners. Unpack it with
+      # the tar that ships with Windows (bsdtar, which reads zip files). The plain
+      # `tar` in Git Bash is GNU tar, which does not.
+      - name: Set up elan (Windows)
+        if: runner.os == 'Windows'
+        shell: bash
+        run: |
+          curl -sSfL https://github.com/leanprover/elan/releases/latest/download/elan-x86_64-pc-windows-msvc.zip -o elan-init.zip
+          /c/Windows/System32/tar.exe -xf elan-init.zip
+          ./elan-init.exe -y
+          rm -f elan-init.zip elan-init.exe
       - name: Build project
         run: ~/.elan/bin/lake build
         working-directory: lean_dojo_v2/external_api

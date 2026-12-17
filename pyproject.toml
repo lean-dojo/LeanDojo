@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "lean-dojo-v2"
-version = "1.0.9"
+version = "1.0.10"
 description = "A comprehensive library for AI-assisted theorem proving in Lean"
 readme = "README.md"
 license = {text = "MIT"}

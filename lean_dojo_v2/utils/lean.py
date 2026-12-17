@@ -11,13 +11,22 @@ from lean_dojo_v2.utils.constants import LEAN4_BUILD_DIR, LEAN4_PACKAGES_DIR
 # Support leanprover/lean4:v4.x.x, leanprover/lean4-nightly:nightly-YYYY-MM-DD
 _LEAN4_VERSION_REGEX = re.compile(r"leanprover/lean4(-nightly)?:(?P<version>.+)")
 _LEAN4_DEFAULT_REGEX = re.compile(r"^\s*lean4\s*$")
+# Parses "v4.37.0" or "v4.37.0-rc1" into its numeric parts
+_LEAN4_RELEASE_REGEX = re.compile(r"v(\d+)\.(\d+)\.(\d+)(?:-.+)?")
+
+# Supported Lean versions, inclusive, as (major, minor). Every patch release
+# and release candidate of a supported minor version is accepted. Keep
+# LATEST_SUPPORTED_LEAN_VERSION in step with the toolchain in external_api/.
+MIN_SUPPORTED_LEAN_VERSION = (4, 3)
+MAX_SUPPORTED_LEAN_VERSION = (4, 37)
+LATEST_SUPPORTED_LEAN_VERSION = "v4.37.0"
 
 
 def get_lean4_version_from_config(toolchain: str) -> str:
     """Return the required Lean version given a ``lean-toolchain`` config."""
     toolchain = toolchain.strip()
     if _LEAN4_DEFAULT_REGEX.fullmatch(toolchain):
-        return "v4.24.0"
+        return LATEST_SUPPORTED_LEAN_VERSION
     m = _LEAN4_VERSION_REGEX.fullmatch(toolchain)
     if m is None:
         raise ValueError(
@@ -37,31 +46,22 @@ def get_lean4_version_from_config(toolchain: str) -> str:
 
 def is_supported_version(v: str) -> bool:
     """
-    Check if ``v`` is at least `v4.3.0` and at most `v4.30.0`.
+    Check if ``v`` is between ``MIN_SUPPORTED_LEAN_VERSION`` and
+    ``MAX_SUPPORTED_LEAN_VERSION`` (inclusive, any patch or release candidate).
+
+    Nightly toolchains (``nightly-YYYY-MM-DD``) and anything that is not a
+    ``vMAJOR.MINOR.PATCH`` release are not supported.
+
     Note: Lean versions are generally not backwards-compatible. Also, the Lean FRO
     keeps bumping the default versions of repos to the latest version, which is
     not necessarily the latest stable version. So, we need to be careful about
     what we choose to support.
     """
-    max_version = 30
-    min_version = 3
-    if not v.startswith("v"):
+    m = _LEAN4_RELEASE_REGEX.fullmatch(v.strip())
+    if m is None:
         return False
-    v = v[1:]
-    major, minor, patch = [int(_) for _ in v.split("-")[0].split(".")]
-    if (
-        major < 4
-        or (major == 4 and minor < min_version)
-        or (major == 4 and minor > max_version)
-        or (major == 4 and minor == max_version and patch > 1)
-    ):
-        return False
-    if (
-        major > 4
-        or (major == 4 and minor > min_version)
-        or (major == 4 and minor == min_version and patch > 0)
-    ):
-        return True
+    major, minor = int(m[1]), int(m[2])
+    return MIN_SUPPORTED_LEAN_VERSION <= (major, minor) <= MAX_SUPPORTED_LEAN_VERSION
 
 
 def _from_lean_path(root_dir: Path, path: Path, repo, ext: str) -> Path:

@@ -184,7 +184,24 @@ def _to_commit_hash(repo: Union[Repository, Repo], label: str) -> str:
         try:
             return repo.get_commit(label).sha
         except GithubException as ex:
-            raise ValueError(f"Invalid tag or branch: `{label}` for {repo.name}")
+            # 404/422: GitHub could not resolve the ref, so it really is invalid.
+            if ex.status in (404, 422):
+                raise ValueError(
+                    f"Invalid tag or branch: `{label}` for {repo.name}"
+                ) from ex
+            # Anything else (403/429 rate limits, 5xx outages) says nothing about
+            # the ref. Raise a different error so callers that fall back on
+            # ValueError do not silently pick another commit.
+            message = ex.data.get("message") if isinstance(ex.data, dict) else ex
+            hint = (
+                " Set GITHUB_ACCESS_TOKEN or retry later."
+                if ex.status in (403, 429)
+                else ""
+            )
+            raise RuntimeError(
+                f"GitHub API error {ex.status} while resolving `{label}` for "
+                f"{repo.name}: {message}.{hint}"
+            ) from ex
     else:  # Local or remote Git repository
         assert isinstance(repo, Repo)
         try:
